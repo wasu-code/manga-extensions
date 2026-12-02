@@ -23,8 +23,8 @@ abstract class AggregatorSource : HttpSource() {
             false
         }
 
-    suspend fun getChapterList(manga: SManga): List<SChapter> {
-        return getSourceList(manga).map {
+    override fun fetchChapterList(manga: SManga): Observable<List<SChapter>> {
+        val chapterList = getSourceList(manga).map {
             SChapter.create().apply {
                 name = "🧩 ${it.name}"
                 url = it.packageName + "/" + it.query
@@ -36,7 +36,10 @@ abstract class AggregatorSource : HttpSource() {
                 url = "/" + manga.title
             }
         )
+
+        return Observable.just(chapterList)
     }
+
     override fun chapterListParse(response: Response): List<SChapter> = throw UnsupportedOperationException("Not Used")
 
     open fun getSourceList(manga: SManga) : List<TargetSource> {
