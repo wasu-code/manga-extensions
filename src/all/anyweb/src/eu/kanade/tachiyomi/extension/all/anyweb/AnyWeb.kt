@@ -15,15 +15,13 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.source.online.ParsedHttpSource
+import eu.kanade.tachiyomi.source.model.SMangaUpdate
+import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.asJsoup
 import keiyoushi.utils.getPreferencesLazy
-import kotlinx.coroutines.runBlocking
 import okhttp3.Request
 import okhttp3.Response
-import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
-import rx.Observable
 import java.net.URL
 
 val URL_REGEX = """^(?:https?://)?(?:[\w-]+\.)+[a-z]{2,6}(?:/\S*)?$""".toRegex()
@@ -44,7 +42,7 @@ const val MAX_DIMENSIONS_DEFAULTS = "301"
 const val MIN_SIZE_DEFAULTS = "10000"
 
 @Suppress("unused")
-class AnyWeb : ConfigurableSource, ParsedHttpSource() {
+class AnyWeb : ConfigurableSource, HttpSource() {
 
     override val name = "AnyWeb"
     override val baseUrl = "" // Placeholder, URLs come from user input
@@ -69,10 +67,7 @@ class AnyWeb : ConfigurableSource, ParsedHttpSource() {
      *
      * */
     fun unwrapUrl(url: String): Triple<Boolean, Int?, String> {
-        val match = ANYWEB_URL_REGEX.matchEntire(url)
-
-        // Standalone chapter
-        if (match == null) return Triple(false, null, url)
+        val match = ANYWEB_URL_REGEX.matchEntire(url) ?: return Triple(false, null, url) // Standalone chapter
 
         // Index of chapters
         val (indexDepthStr, innerUrl) = match.destructured
@@ -81,9 +76,11 @@ class AnyWeb : ConfigurableSource, ParsedHttpSource() {
         return Triple(isIndex, indexDepth, innerUrl)
     }
 
+    override suspend fun getPopularManga(page: Int): MangasPage = throw UnsupportedOperationException("\n\nPaste url or index:<url> in search bar")
+
     override fun getMangaUrl(manga: SManga): String = unwrapUrl(manga.url).third
 
-    override fun fetchSearchManga(page: Int, query: String, filters: FilterList): Observable<MangasPage> {
+    override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage {
         val websiteUrl = query.removePrefix(INDEX_PREFIX).let { stripped ->
             require(URL_REGEX.matches(stripped)) { "Query is not a URL" }
             stripped.takeIf { it.startsWith("http://") || it.startsWith("https://") }
@@ -93,23 +90,33 @@ class AnyWeb : ConfigurableSource, ParsedHttpSource() {
         val isIndex = query.startsWith(INDEX_PREFIX) || filters.find { it is ParsingStrategyFilter }?.state == 1
         val indexDepth: Int? = (filters.find { it is IndexDepthFilter }?.state as String).toIntOrNull()
 
-        return Observable.just(
-            MangasPage(
-                listOf(
-                    SManga.create().apply {
-                        title = "Click to load"
-                        url = websiteUrl.takeIf { !isIndex } ?: wrapUrl(websiteUrl, indexDepth)
-                        genre = "index".takeIf { isIndex }
-                    },
-                ),
-                false,
+        return MangasPage(
+            listOf(
+                SManga.create().apply {
+                    title = "Click to load"
+                    url = websiteUrl.takeIf { !isIndex } ?: wrapUrl(websiteUrl, indexDepth)
+                    genre = "index".takeIf { isIndex }
+                },
             ),
+            false,
         )
     }
 
-    override fun mangaDetailsRequest(manga: SManga): Request = GET(unwrapUrl(manga.url).third)
+    override suspend fun getMangaUpdate(
+        manga: SManga,
+        chapters: List<SChapter>,
+        fetchDetails: Boolean,
+        fetchChapters: Boolean
+    ): SMangaUpdate {
+        return SMangaUpdate(
+            manga = if (fetchDetails) getMangaDetails(manga) else manga,
+            chapters = if (fetchChapters) getChapterList(manga) else chapters
+        )
+    }
 
-    override fun mangaDetailsParse(document: Document): SManga {
+    private fun getMangaDetails(manga: SManga): SManga {
+        val document = client.newCall(GET(unwrapUrl(manga.url).third, headers)).execute().asJsoup()
+
         return SManga.create().apply {
             title = (
                 document.selectFirst("meta[property=og:title]")?.attr("content")
@@ -125,7 +132,7 @@ class AnyWeb : ConfigurableSource, ParsedHttpSource() {
                     val url = document.location()
                     listOfNotNull(
                         desc,
-                        "|[$url]($url)|\n|---|", // url inside markdown table
+                        "|[$url]($url)|\n|---|", // url inside Markdown table
                     ).joinToString("\n\n")
                 }
             thumbnail_url = document.selectFirst("meta[property=og:image]")?.attr("content")
@@ -134,7 +141,7 @@ class AnyWeb : ConfigurableSource, ParsedHttpSource() {
         }
     }
 
-    override fun fetchChapterList(manga: SManga): Observable<List<SChapter>> {
+    private fun getChapterList(manga: SManga): List<SChapter> {
         val isIndex = unwrapUrl(manga.url).first
         val isLegacyIndex = manga.genre
             ?.split(",")
@@ -149,92 +156,92 @@ class AnyWeb : ConfigurableSource, ParsedHttpSource() {
         } else if (genreLinks.isNotEmpty()) {
             chaptersFromList(genreLinks)
         } else {
-            Observable.just(
-                listOf(
-                    SChapter.create().apply {
-                        name = "Chapter"
-                        url = manga.url
-                    },
-                ),
+            listOf(
+                SChapter.create().apply {
+                    name = "Chapter"
+                    url = manga.url
+                },
             )
         }
     }
 
-    private fun chaptersFromList(urlList: List<String>): Observable<List<SChapter>> {
-        return Observable.just(
-            urlList.mapIndexed { index, url ->
-                SChapter.create().apply {
-                    name = "Chapter ${index + 1}"
-                    this.url = url.trim()
-                }
-            }.reversed(),
-        )
+    @Deprecated(
+        message = "Kept for backward compatibility. No further updates are planned.",
+        level = DeprecationLevel.WARNING
+    )
+    private fun chaptersFromList(urlList: List<String>): List<SChapter> {
+        return urlList.mapIndexed { index, url ->
+            SChapter.create().apply {
+                name = "Chapter ${index + 1}"
+                this.url = url.trim()
+            }
+        }.reversed()
     }
 
-    private fun chaptersFromIndex(indexUrl: String): Observable<List<SChapter>> {
-        return Observable.fromCallable {
-            val (_, indexDepth, url) = unwrapUrl(indexUrl)
-            val document = client.newCall(GET(url, headers)).execute().asJsoup()
+    private fun chaptersFromIndex(indexUrl: String): List<SChapter> {
+        val (_, indexDepth, url) = unwrapUrl(indexUrl)
+        val document = client.newCall(GET(url, headers)).execute().asJsoup()
 
-            // Ignore links in footer/header
-            val excludeSelector = preferences.getString("INDEX_EXCLUDE_SELECTOR", null) ?: EXCLUDE_SELECTOR_DEFAULTS
-            document.select(excludeSelector).forEach { it.remove() }
+        // Ignore links in footer/header
+        val excludeSelector = preferences.getString("INDEX_EXCLUDE_SELECTOR", null) ?: EXCLUDE_SELECTOR_DEFAULTS
+        document.select(excludeSelector).forEach { it.remove() }
 
-            val maxDepth = indexDepth
-                ?: preferences.getString("INDEX_DEPTH", null)?.toIntOrNull()
-                ?: 3
+        val maxDepth = indexDepth
+            ?: preferences.getString("INDEX_DEPTH", null)?.toIntOrNull()
+            ?: 3
 
-            val selectors = mutableListOf<String>()
-            val weights = mutableListOf<Int>()
+        val selectors = mutableListOf<String>()
+        val weights = mutableListOf<Int>()
 
-            for (d in 1..maxDepth) {
-                val path = List(d) { "> *" }.joinToString(" ")
-                val selector = ("$path > a")
-                    .replace("> * > a", "> a") // fix for depth=1
-                selectors += selector
-                weights += maxOf(1, maxDepth - (d - 1)) // e.g. depth 1 = 3, depth 2 = 2, etc.
-            }
-
-            val candidates = document.select("*").filter { element ->
-                selectors.any { sel -> element.select(sel).isNotEmpty() }
-            }
-
-            var bestScore = 0
-            var bestContainer: Element? = null
-
-            for (container in candidates) {
-                var score = 0
-                for ((i, sel) in selectors.withIndex()) {
-                    val count = container.select(sel).size
-                    score += count * weights[i]
-                }
-
-                if (score > bestScore) {
-                    bestScore = score
-                    bestContainer = container
-                }
-            }
-
-            val chapters = bestContainer
-                ?.select("a")
-                // remove duplicated links, prefer ones with text
-                ?.groupBy { it.attr("href") }
-                ?.values
-                ?.map { group -> group.maxBy { it.text().isNotBlank() } }
-                // convert to chapters
-                ?.mapIndexed { index, a ->
-                    SChapter.create().apply {
-                        name = a.text().ifBlank { "Untitled" }
-                        this.url = a.absUrl("href")
-                        chapter_number = index.toFloat()
-                    }
-                } ?: emptyList()
-
-            chapters.reversed()
+        for (d in 1..maxDepth) {
+            val path = List(d) { "> *" }.joinToString(" ")
+            val selector = ("$path > a")
+                .replace("> * > a", "> a") // fix for depth=1
+            selectors += selector
+            weights += maxOf(1, maxDepth - (d - 1)) // e.g. depth 1 = 3, depth 2 = 2, etc.
         }
+
+        val candidates = document.select("*").filter { element ->
+            selectors.any { sel -> element.select(sel).isNotEmpty() }
+        }
+
+        var bestScore = 0
+        var bestContainer: Element? = null
+
+        for (container in candidates) {
+            var score = 0
+            for ((i, sel) in selectors.withIndex()) {
+                val count = container.select(sel).size
+                score += count * weights[i]
+            }
+
+            if (score > bestScore) {
+                bestScore = score
+                bestContainer = container
+            }
+        }
+
+        val chapters = bestContainer
+            ?.select("a")
+            // remove duplicated links, prefer ones with text
+            ?.groupBy { it.attr("href") }
+            ?.values
+            ?.map { group -> group.maxBy { it.text().isNotBlank() } }
+            // convert to chapters
+            ?.mapIndexed { index, a ->
+                SChapter.create().apply {
+                    name = a.text().ifBlank { "Untitled" }
+                    this.url = a.absUrl("href")
+                    chapter_number = index.toFloat()
+                }
+            } ?: emptyList()
+
+        return chapters.reversed()
     }
 
-    override fun pageListParse(document: Document): List<Page> {
+    override suspend fun getPageList(chapter: SChapter): List<Page> {
+        val document = client.newCall(GET(chapter.url, headers)).execute().asJsoup()
+
         val excludeKeywords = preferences.getString("EXCLUDE_KEYWORDS", EXCLUDE_KEYWORDS_DEFAULTS) ?: EXCLUDE_KEYWORDS_DEFAULTS
         val excludeUrlKeywords = preferences.getString("EXCLUDE_URL_KEYWORDS", EXCLUDE_URL_KEYWORDS_DEFAULTS) ?: EXCLUDE_URL_KEYWORDS_DEFAULTS
         val excludeSelector = preferences.getString("EXCLUDE_SELECTOR", EXCLUDE_SELECTOR_DEFAULTS) ?: EXCLUDE_SELECTOR_DEFAULTS
@@ -370,7 +377,7 @@ class AnyWeb : ConfigurableSource, ParsedHttpSource() {
             }
 
             if (checkSize) {
-                val contentLength = runBlocking { getContentLength(imgUrl) }
+                val contentLength = getContentLength(imgUrl)
 
                 // Stop HEAD checks if website doesn't support it
                 if (contentLength == null || contentLength == 0L) {
@@ -552,26 +559,4 @@ class AnyWeb : ConfigurableSource, ParsedHttpSource() {
             setDefaultValue(EXCLUDE_SELECTOR_DEFAULTS)
         }.also(index::addPreference)
     }
-
-    // =================================Not Used=====================================================
-    override fun popularMangaRequest(page: Int): Request = throw UnsupportedOperationException("\n\nPaste url or index:<url> in search bar")
-    override fun popularMangaSelector(): String = throw UnsupportedOperationException("Not used")
-    override fun popularMangaFromElement(element: Element): SManga = throw UnsupportedOperationException("Not used")
-    override fun popularMangaNextPageSelector(): String = throw UnsupportedOperationException("Not used")
-
-    override fun latestUpdatesRequest(page: Int): Request = throw UnsupportedOperationException("Not used")
-    override fun latestUpdatesSelector(): String = throw UnsupportedOperationException("Not used")
-    override fun latestUpdatesFromElement(element: Element): SManga = throw UnsupportedOperationException("Not used")
-    override fun latestUpdatesNextPageSelector(): String = throw UnsupportedOperationException("Not used")
-
-    override fun searchMangaRequest(page: Int, query: String, filters: FilterList): Request = throw UnsupportedOperationException("Not used")
-
-    override fun searchMangaSelector(): String = throw UnsupportedOperationException("Not used")
-    override fun searchMangaNextPageSelector(): String = throw UnsupportedOperationException("Not used")
-    override fun searchMangaFromElement(element: Element): SManga = throw UnsupportedOperationException("Not used")
-
-    override fun chapterListSelector(): String = throw UnsupportedOperationException("Not used")
-    override fun chapterFromElement(element: Element): SChapter = throw UnsupportedOperationException("Not used")
-
-    override fun imageUrlParse(document: Document): String = throw UnsupportedOperationException("Not used")
 }
