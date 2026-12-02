@@ -21,16 +21,13 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.source.online.HttpSource
 import keiyoushi.utils.getPreferencesLazy
-import okhttp3.Request
-import okhttp3.Response
-import rx.Observable
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import kotlin.time.Duration.Companion.days
 
-@Suppress("unused")
 class LocalPDF : HttpSource(), ConfigurableSource, UnmeteredSource {
 
     companion object {
@@ -66,14 +63,11 @@ class LocalPDF : HttpSource(), ConfigurableSource, UnmeteredSource {
         .addInterceptor(PdfPageInterceptor(context, getInputDir(), scale))
         .build()
 
-    @Suppress("unused")
-    suspend fun getPopularManga(page: Int): MangasPage = getManga(page, "", Listing.POPULAR)
+    override suspend fun getPopularManga(page: Int): MangasPage = getManga(page, "", Listing.POPULAR)
 
-    @Suppress("unused")
-    suspend fun getLatestUpdates(page: Int): MangasPage = getManga(page, "", Listing.LATEST)
+    override suspend fun getLatestUpdates(page: Int): MangasPage = getManga(page, "", Listing.LATEST)
 
-    @Suppress("unused")
-    suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage = getManga(page, query, Listing.POPULAR)
+    override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage = getManga(page, query, Listing.POPULAR)
 
     private suspend fun getManga(page: Int, query: String, listing: Listing): MangasPage {
         val inputDir = getInputDir() ?: throw IllegalStateException("Input directory URI is not set.\nPlease set it first in the extension's settings.")
@@ -89,12 +83,10 @@ class LocalPDF : HttpSource(), ConfigurableSource, UnmeteredSource {
             ?.filter { it.isDirectory && !it.name.orEmpty().startsWith('.') }
             ?.distinctBy { it.name }
             ?.filter {
-                if (lastModifiedLimit == 0L && query.isBlank()) {
-                    true // Popular (all)
-                } else if (lastModifiedLimit == 0L) {
-                    it.name.orEmpty().contains(query, ignoreCase = true) // Search
-                } else {
-                    it.lastModified() >= lastModifiedLimit // Latest
+                when (lastModifiedLimit) {
+                    0L if query.isBlank() -> true // Popular (all)
+                    0L -> it.name.orEmpty().contains(query, ignoreCase = true) // Search
+                    else -> it.lastModified() >= lastModifiedLimit // Latest
                 }
             }
             ?.sortedByDescending(UniFile::lastModified)
@@ -116,17 +108,28 @@ class LocalPDF : HttpSource(), ConfigurableSource, UnmeteredSource {
         return MangasPage(mangaList, hasNextPage = false)
     }
 
-    override fun fetchMangaDetails(manga: SManga): Observable<SManga> {
-        val mangaDir = getInputDir()?.findFile(manga.url) ?: return Observable.just(manga)
+    override suspend fun getMangaUpdate(
+        manga: SManga,
+        chapters: List<SChapter>,
+        fetchDetails: Boolean,
+        fetchChapters: Boolean
+    ): SMangaUpdate {
+        return SMangaUpdate(
+            manga = if (fetchDetails) getMangaDetails(manga) else manga,
+            chapters = if (fetchChapters) getChapterList(manga) else chapters
+        )
+    }
+
+    private fun getMangaDetails(manga: SManga): SManga {
+        val mangaDir = getInputDir()?.findFile(manga.url) ?: return manga
         val coverFile = getOrCreateCover(mangaDir)
 
-        return Observable.just(
-            manga.apply {
+        return manga.apply {
                 coverFile?.let {
                     thumbnail_url = it.uri.toString()
                 }
-            },
-        )
+            }
+
     }
 
     private fun getOrCreateCover(mangaDir: UniFile): UniFile? {
@@ -170,7 +173,7 @@ class LocalPDF : HttpSource(), ConfigurableSource, UnmeteredSource {
         return type.startsWith("image/")
     }
 
-    override fun fetchChapterList(manga: SManga): Observable<List<SChapter>> {
+    private fun getChapterList(manga: SManga): List<SChapter> {
         val inputDir = getInputDir()
         val mangaDir = inputDir?.findFile(manga.url)?.takeIf { it.isDirectory }
 
@@ -193,11 +196,10 @@ class LocalPDF : HttpSource(), ConfigurableSource, UnmeteredSource {
             }
         }
 
-        return Observable.just(chapters)
+        return chapters
     }
 
-    @Suppress("unused")
-    suspend fun getPageList(chapter: SChapter): List<Page> {
+    override suspend fun getPageList(chapter: SChapter): List<Page> {
         val mangaName = chapter.url.substringBefore("/")
         val chapterFileName = chapter.url.substringAfter("/")
 
@@ -287,15 +289,4 @@ class LocalPDF : HttpSource(), ConfigurableSource, UnmeteredSource {
 
     fun Uri.readablePath(): String =
         toString().substringAfter("tree/").replace("%3A", "/").replace("%2F", "/")
-
-    override fun imageUrlParse(response: Response): String = throw UnsupportedOperationException("Not Used")
-    override fun latestUpdatesParse(response: Response): MangasPage = throw UnsupportedOperationException("Not Used")
-    override fun latestUpdatesRequest(page: Int): Request = throw UnsupportedOperationException("Not Used")
-    override fun mangaDetailsParse(response: Response): SManga = throw UnsupportedOperationException("Not Used")
-    override fun popularMangaParse(response: Response): MangasPage = throw UnsupportedOperationException("Not Used")
-    override fun popularMangaRequest(page: Int): Request = throw UnsupportedOperationException("Not Used")
-    override fun searchMangaParse(response: Response): MangasPage = throw UnsupportedOperationException("Not Used")
-    override fun searchMangaRequest(page: Int, query: String, filters: FilterList): Request = throw UnsupportedOperationException("Not Used")
-    override fun pageListParse(response: Response): List<Page> = throw UnsupportedOperationException("Not Used")
-    override fun chapterListParse(response: Response): List<SChapter> = throw UnsupportedOperationException("Not Used")
 }
