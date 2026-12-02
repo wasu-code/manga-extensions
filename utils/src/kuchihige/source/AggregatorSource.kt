@@ -6,9 +6,8 @@ import android.net.Uri
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.source.online.HttpSource
-import okhttp3.Response
-import rx.Observable
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -23,8 +22,16 @@ abstract class AggregatorSource : HttpSource() {
             false
         }
 
-    override fun fetchChapterList(manga: SManga): Observable<List<SChapter>> {
-        val chapterList = getSourceList(manga).map {
+    override suspend fun getMangaUpdate(
+        manga: SManga,
+        chapters: List<SChapter>,
+        fetchDetails: Boolean,
+        fetchChapters: Boolean
+    ): SMangaUpdate {
+
+        val m = if (!fetchDetails) manga else getMangaDetails(manga)
+
+        val chapterList = if (!fetchChapters) chapters else getSourceList(manga).map {
             SChapter.create().apply {
                 name = "🧩 ${it.name}"
                 url = it.packageName + "/" + it.query
@@ -37,20 +44,16 @@ abstract class AggregatorSource : HttpSource() {
             }
         )
 
-        return Observable.just(chapterList)
+        return SMangaUpdate(m, chapterList)
     }
 
-    override fun chapterListParse(response: Response): List<SChapter> = throw UnsupportedOperationException("Not Used")
+    abstract fun getMangaDetails(manga: SManga) : SManga
 
     open fun getSourceList(manga: SManga) : List<TargetSource> {
         return emptyList()
     }
 
-    override fun imageUrlParse(response: Response): String {
-        throw UnsupportedOperationException("Not Used")
-    }
-
-    override fun fetchPageList(chapter: SChapter): Observable<List<Page>> {
+    override suspend fun getPageList(chapter: SChapter): List<Page> {
         val (packageName, query) = chapter.url.split("/", limit = 2).let { it[0] to it[1] }
 
         if (isPackageInstalled(packageName)) {
@@ -75,10 +78,6 @@ abstract class AggregatorSource : HttpSource() {
         }
 
         throw Exception("No compatible extension found")
-    }
-
-    override fun pageListParse(response: Response): List<Page> {
-        throw UnsupportedOperationException("Not Used")
     }
 
 }

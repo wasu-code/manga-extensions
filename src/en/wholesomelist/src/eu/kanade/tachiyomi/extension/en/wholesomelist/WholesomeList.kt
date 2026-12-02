@@ -10,9 +10,6 @@ import keiyoushi.utils.parseAs
 import kuchihige.source.AggregatorSource
 import kuchihige.source.TargetSource
 import kuchihige.utils.get
-import okhttp3.Request
-import okhttp3.Response
-import rx.Observable
 
 class WholesomeList : AggregatorSource() {
 
@@ -27,9 +24,9 @@ class WholesomeList : AggregatorSource() {
         res.parseAs<ListResponse>().entries
     }
 
-    override fun popularMangaRequest(page: Int): Request = GET("$baseUrl/api/features")
+    override suspend fun getPopularManga(page: Int): MangasPage {
+        val response = client.newCall(GET("$baseUrl/api/features")).execute()
 
-    override fun popularMangaParse(response: Response): MangasPage {
         val arr = response.parseAs<FeaturedResponse>().entries
 
         val mangas = arr.map {
@@ -45,9 +42,9 @@ class WholesomeList : AggregatorSource() {
         return MangasPage(mangas, hasNextPage = false)
     }
 
-    override fun latestUpdatesRequest(page: Int): Request = GET("$baseUrl/api/updates")
+    override suspend fun getLatestUpdates(page: Int): MangasPage {
+        val response = client.newCall(GET("$baseUrl/api/updates")).execute()
 
-    override fun latestUpdatesParse(response: Response): MangasPage {
         val arr = response.parseAs<UpdatesResponse>().entries
 
         val mangas = arr.map {
@@ -62,7 +59,7 @@ class WholesomeList : AggregatorSource() {
         return MangasPage(mangas, hasNextPage = false)
     }
 
-    suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage {
+    override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage {
         // used only for browsing with filters, not searching
         if (query.isNotBlank()) throw UnsupportedOperationException("Not Used")
 
@@ -128,13 +125,11 @@ class WholesomeList : AggregatorSource() {
         return MangasPage(mangas, false)
     }
 
-    override fun fetchMangaDetails(manga: SManga): Observable<SManga> {
+    override fun getMangaDetails(manga: SManga): SManga {
         val uuid = manga.url.substringAfterLast("/")
         val manga = wholesomeList.find { it.uuid == uuid } ?: throw Exception("Manga not found")
-        return Observable.just(manga.toSManga())
+        return manga.toSManga()
     }
-
-    override fun mangaDetailsParse(response: Response): SManga = throw UnsupportedOperationException("Not Used")
 
     override fun getSourceList(manga: SManga): List<TargetSource> {
         val wholesomeManga = wholesomeList.find { it.uuid == manga.url.substringAfterLast("/") } ?: return emptyList()
@@ -248,14 +243,6 @@ class WholesomeList : AggregatorSource() {
             setUrlWithoutDomain(it.url)
         }
     }
-
-    // Unused
-    override fun searchMangaParse(response: Response): MangasPage = throw UnsupportedOperationException("Not Used")
-    override fun searchMangaRequest(
-        page: Int,
-        query: String,
-        filters: FilterList,
-    ): Request = throw UnsupportedOperationException("Not Used")
 
 //    override fun relatedMangaListParse(response: Response): List<SManga> {
 //        return response.parseAs<MangaObjectDto>().mangaPage.recommendations(baseUrl)
