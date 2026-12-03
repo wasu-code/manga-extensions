@@ -9,6 +9,7 @@ okhttp = "5.4.0"
 jsoup = "1.22.2"
 preferenceKtxVersion = "1.2.1"
 documentfileVersion = "1.1.0"
+quickjs = "0.9.2"
 
 [libraries]
 # Used by the build itself (gradle/build-logic and the root build)
@@ -36,6 +37,7 @@ okhttp-zstd = { module = "com.squareup.okhttp3:okhttp-zstd", version.ref = "okht
 # Optional, not part of the `common` bundle: add with compileOnly(libs.xxx) where needed
 preference-ktx = { group = "androidx.preference", name = "preference-ktx", version.ref = "preferenceKtxVersion" }
 documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentfileVersion" }
+quickjs = { module = "app.cash.quickjs:quickjs-android", version.ref = "quickjs" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "android-gradle" }
