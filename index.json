@@ -1,55 +1,52 @@
 [
   {
-    "name": "Tachiyomi: AnyWebpage Scraper",
+    "name": "AnyWeb",
     "pkg": "eu.kanade.tachiyomi.extension.all.anyweb",
-    "apk": "tachiyomi-all.anyweb-v1.4.5.apk",
+    "apk": "extension-all.anyweb-v1.6.5.apk",
     "lang": "all",
     "code": 5,
-    "version": "1.4.5",
+    "version": "1.6.5",
     "nsfw": 0,
     "sources": [
       {
-        "name": "AnyWeb",
+        "id": 919378589264330176,
+        "name": "AnyWebpage Scraper",
         "lang": "other",
-        "id": "7176175498010137989",
-        "baseUrl": "",
-        "versionId": 1
+        "baseUrl": ""
       }
     ]
   },
   {
-    "name": "Tachiyomi: Local PDF",
+    "name": "Local PDF",
     "pkg": "eu.kanade.tachiyomi.extension.all.localpdf",
-    "apk": "tachiyomi-all.localpdf-v1.4.4.apk",
+    "apk": "extension-all.localpdf-v1.6.5.apk",
     "lang": "all",
-    "code": 4,
-    "version": "1.4.4",
+    "code": 5,
+    "version": "1.6.5",
     "nsfw": 0,
     "sources": [
       {
+        "id": 5642680442140205436,
         "name": "Local PDF",
         "lang": "other",
-        "id": "5642680442140205436",
-        "baseUrl": "",
-        "versionId": 1
+        "baseUrl": ""
       }
     ]
   },
   {
-    "name": "Tachiyomi: Wholesome Hentai God List",
+    "name": "Wholesome Hentai God List",
     "pkg": "eu.kanade.tachiyomi.extension.en.wholesomelist",
-    "apk": "tachiyomi-en.wholesomelist-v1.4.2.apk",
+    "apk": "extension-en.wholesomelist-v1.6.3.apk",
     "lang": "en",
-    "code": 2,
-    "version": "1.4.2",
+    "code": 3,
+    "version": "1.6.3",
     "nsfw": 1,
     "sources": [
       {
+        "id": 5642310410553887472,
         "name": "Wholesome Hentai God List",
         "lang": "en",
-        "id": "5642310410553887472",
-        "baseUrl": "https://wholesomelist.com",
-        "versionId": 1
+        "baseUrl": "https://wholesomelist.com"
       }
     ]
   }

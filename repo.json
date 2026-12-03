@@ -1,8 +1,8 @@
 {
   "meta": {
     "name": "Kuchihige",
-    "shortName": "Kuchihige",
-    "website": "https://github.com/wasu-code/wsu-mihon-extensions",
+    "shortName": "WSU",
+    "website": "https://github.com/wasu-code/manga-extensions",
     "signingKeyFingerprint": "d4e6d261e88d09776e1d09ac791d0e775c85e508070886bcdca60fb16654c700"
   }
 }
