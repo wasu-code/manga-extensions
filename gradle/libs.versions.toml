@@ -1,5 +1,5 @@
 [versions]
-android-gradle = "9.4.1"
+android-gradle = "9.5.3"
 kotlin = "2.4.10"
 # Versions below match what Mihon v0.20.0 (the host app) ships. We compile against them (compileOnly)
 # and the app provides them at runtime.
@@ -17,7 +17,7 @@ android-gradle = { module = "com.android.tools.build:gradle", version.ref = "and
 kotlin-gradle = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 
 # Extension API (stubs only; the app provides the implementation)
-tachiyomix = { module = "com.github.mihonapp:tachiyomix", version = "1.6.0" }
+extension-stubs = { module = "com.github.mihonapp:tachiyomix", version = "1.6.0" }
 
 # Host-provided libraries
 kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin" }
@@ -51,5 +51,5 @@ common = [
     "kotlin-stdlib", "coroutines-core", "coroutines-android", "injekt",
     "kotlin-protobuf", "kotlin-json", "kotlin-json-okio",
     "jsoup", "jspecify", "okhttp", "okhttp-brotli", "okhttp-zstd",
-    "tachiyomix",
+    "extension-stubs",
 ]

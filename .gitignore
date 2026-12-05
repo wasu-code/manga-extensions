@@ -1,6 +1,5 @@
 .gradle
 /local.properties
-/signingkey.jks
 /.idea/workspace.xml
 .DS_Store
 build/
@@ -13,5 +12,6 @@ apk/
 gen
 generated-src/
 .kotlin
+*.jks
 /src/all/test/
 personal/
